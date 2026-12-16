@@ -41,3 +41,7 @@ The release workflow needs two repository secrets:
 
 To build a signed release APK locally, set `RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD` and
 `RELEASE_KEY_ALIAS`, then run `./gradlew assembleRelease -PappVersion=1.2.3`.
+
+## Author
+
+Rangel Reale <realerangel@gmail.com>
