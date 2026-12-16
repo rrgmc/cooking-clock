@@ -1,23 +1,41 @@
 name: Release
 
-# Pushing a version tag such as v1.2.3 builds a signed release APK and publishes it
-# as a GitHub release. The version name and code come from the tag.
+# Pushing a version tag such as v1.2.3 (or v1.2.3-rc.1, published as a prerelease) checks the tag,
+# runs CI on it, builds a signed release APK and publishes it as a GitHub release, with the
+# version's section of CHANGELOG.md as the notes. The version name and code come from the tag.
+# To redo a failed run, re-run its failed jobs.
 #
 # Required repository secrets:
 #   RELEASE_KEYSTORE_BASE64    the release keystore (.jks), base64 encoded
 #   RELEASE_KEYSTORE_PASSWORD  the keystore password (also used as the key password)
+run-name: Release ${{ github.ref_name }}
+
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 env:
   RELEASE_KEY_ALIAS: rrgmc
 
 jobs:
-  release:
+  # The tag is vX.Y.Z or vX.Y.Z-<prerelease>, on master.
+  check:
+    uses: RangelReale/personal-ai-rules/.github/workflows/release-check.yml@v0.15.0
+
+  # CI must pass on the tag before the release is published.
+  ci:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -53,15 +71,25 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/cooking-clock-$GITHUB_REF_NAME.apk"
 
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" "dist/cooking-clock-$GITHUB_REF_NAME.apk" \
-            --title "Cooking Clock $GITHUB_REF_NAME" \
-            --generate-notes \
-            --verify-tag
+      - name: Upload APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: release-apk
+          path: dist/
+          retention-days: 7
 
       - name: Remove keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
+
+  # Notes: the version's section of CHANGELOG.md, else GitHub's generated notes.
+  publish:
+    needs: [check, ci, build]
+    permissions:
+      contents: write
+    uses: RangelReale/personal-ai-rules/.github/workflows/release-publish.yml@v0.15.0
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      version: ${{ needs.check.outputs.version }}
+      prerelease: ${{ needs.check.outputs.prerelease }}
+      title: Cooking Clock ${{ needs.check.outputs.tag }}
