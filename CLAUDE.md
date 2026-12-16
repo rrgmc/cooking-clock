@@ -45,13 +45,16 @@ drawables in `res/drawable`.
 
 ## Workflow
 
-- `master` is protected: every change goes through a pull request, and the `build` check must
-  pass. Direct pushes to `master` are rejected, also for admins. Branches are deleted on merge.
-- Releases: pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds an APK
-  signed with the `rrgmc` key from repository secrets and publishes a GitHub release. The version
+- `master` is protected: every change goes through a pull request, and the `CI result` check must
+  pass (documentation-only changes skip the build). Direct pushes to `master` are rejected, also for admins. Branches are deleted on merge.
+- Releases: pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which runs CI on the tag,
+  builds an APK signed with the `rrgmc` key from repository secrets and publishes a GitHub release
+  (a prerelease for `vX.Y.Z-rc.N`) with the version's `CHANGELOG.md` section as notes. The version
   name and code come from the tag (`-PappVersion`); there is no version number in the source.
 - Release signing reads `RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD` and
   `RELEASE_KEY_ALIAS` from the environment. Never commit a keystore or a password.
+- Every change a user would notice adds a fragment `changelog.d/<branch>.<type>.md` (see
+  `changelog.d/README.md`). Never edit `CHANGELOG.md` by hand; a release merges the fragments.
 
 ## Windows pitfalls
 
