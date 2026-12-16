@@ -1,21 +1,43 @@
 name: CI
 
-# Lints, tests and builds a debug APK for pull requests and for every push to master.
+# Lints, tests and builds a debug APK for pull requests, for every push to master and for releases.
+# Pull request runs are titled "PR #<number>: <title>"; an empty run-name keeps GitHub's default.
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+  && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title)
+  || '' }}
+
 on:
-  pull_request:
-    branches: [master]
   push:
     branches: [master]
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # labeled/unlabeled: the label ci:full turns every path rule off; adding or removing it re-runs CI.
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # The merge queue's runs, when the repository turns the queue on.
+  merge_group:
+  # The release runs this workflow on the tag before it publishes.
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; every other run has a group of its own, because
+# a group keeps one waiting run and cancels the rest, and the runs on master must all finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # docs, version or code: documentation-only changes (*.md, docs/, editor settings, .claude/, ...)
+  # skip the build. The app builds on Linux only, so there are no platform tiers.
+  changes:
+    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v0.15.0
+
   build:
+    needs: changes
+    if: needs.changes.outputs.main == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -44,3 +66,26 @@ jobs:
           name: reports
           path: app/build/reports/
           retention-days: 14
+
+  # Fragments in changelog.d/.
+  changelog:
+    needs: changes
+    if: github.event_name == 'pull_request'
+    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v0.15.0
+
+  # The only check branch protection requires. Skipped jobs pass, so jobs can be added without
+  # touching the protection: list every other job in needs.
+  ci-result:
+    name: CI result
+    needs: [changes, build, changelog]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success | skipped) ;; *) exit 1 ;; esac
+          done
