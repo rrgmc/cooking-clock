@@ -52,6 +52,8 @@ drawables in `res/drawable`.
   name and code come from the tag (`-PappVersion`); there is no version number in the source.
 - Release signing reads `RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD` and
   `RELEASE_KEY_ALIAS` from the environment. Never commit a keystore or a password.
+- Every change a user would notice adds a fragment `changelog.d/<branch>.<type>.md` (see
+  `changelog.d/README.md`). Never edit `CHANGELOG.md` by hand; a release merges the fragments.
 
 ## Windows pitfalls
 
