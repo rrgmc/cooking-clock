@@ -6,8 +6,10 @@ name: Release
 # To redo a failed run, re-run its failed jobs.
 #
 # Required repository secrets:
-#   RELEASE_KEYSTORE_BASE64    the release keystore (.jks), base64 encoded
-#   RELEASE_KEYSTORE_PASSWORD  the keystore password (also used as the key password)
+#   ANDROID_KEYSTORE_BASE64    the release keystore (.jks), base64 encoded
+#   ANDROID_KEYSTORE_PASSWORD  the keystore password
+#   ANDROID_KEY_ALIAS          the alias of the signing key in the keystore
+#   ANDROID_KEY_PASSWORD       the key password
 run-name: Release ${{ github.ref_name }}
 
 on:
@@ -20,9 +22,6 @@ permissions:
 concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
-
-env:
-  RELEASE_KEY_ALIAS: rrgmc
 
 jobs:
   # The tag is vX.Y.Z or vX.Y.Z-<prerelease>, on master.
@@ -49,19 +48,26 @@ jobs:
 
       - name: Restore keystore
         env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_KEYSTORE_PASSWORD" ]; then
-            echo "::error::Secrets RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD must be set."
-            exit 1
-          fi
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name must be set."
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Test and build signed APK
+        # app/build.gradle.kts reads the RELEASE_* variables, as local release builds do.
         env:
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease -PappVersion="$GITHUB_REF_NAME"
 
       - name: Verify signature

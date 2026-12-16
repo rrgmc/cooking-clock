@@ -48,7 +48,7 @@ drawables in `res/drawable`.
 - `master` is protected: every change goes through a pull request, and the `CI result` check must
   pass (documentation-only changes skip the build). Direct pushes to `master` are rejected, also for admins. Branches are deleted on merge.
 - Releases: pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which runs CI on the tag,
-  builds an APK signed with the `rrgmc` key from repository secrets and publishes a GitHub release
+  builds an APK signed with the `rrgmc` key from the `ANDROID_*` repository secrets and publishes a GitHub release
   (a prerelease for `vX.Y.Z-rc.N`) with the version's `CHANGELOG.md` section as notes. The version
   name and code come from the tag (`-PappVersion`); there is no version number in the source.
 - Release signing reads `RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD` and
